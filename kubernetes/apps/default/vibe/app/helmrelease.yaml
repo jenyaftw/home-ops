@@ -54,12 +54,12 @@ spec:
           main:
             image:
               repository: ghcr.io/jenyaftw/vibe-server
-              tag: sha-5c3ecb8
+              tag: sha-a9f154a
             env:
               TZ: Europe/Kiev
               VIBE_RUNNER: k8s
               VIBE_NAMESPACE: default
-              VIBE_WORKER_IMAGE: ghcr.io/jenyaftw/vibe-worker:sha-5c3ecb8
+              VIBE_WORKER_IMAGE: ghcr.io/jenyaftw/vibe-worker:sha-a9f154a
               # Site admins by Authentik username: the first one to sign in keeps the existing projects and chats.
               VIBE_SITE_ADMINS: jenyaftw
               VIBE_WORKER_MEMORY: 768Mi
@@ -77,7 +77,7 @@ spec:
               VIBE_REGISTRY_CONFIG: /etc/vibe/registry/.dockerconfigjson
               VIBE_ORCHESTRATOR_URL: http://vibe.default.svc.cluster.local:8080
               VIBE_PUBLIC_URL: https://vibe.jenya.lol
-              # What `vibe agent` dials on people's own machines (shown in the board's install command). Only /ws/agent is
+              # What `vibe agent` dials on people's own machines (shown in the board's install command). Only /ws/agent (and /git/) is
               # routed there (route.agents); a machine on the LAN may use https://vibe.jenya.lol instead.
               VIBE_AGENT_URL: https://vibe-agents.jenya.lol
               # Sign in with Authentik (web client and `vibe login`): the "vibe" OIDC app in the authentik blueprint.
@@ -193,6 +193,10 @@ spec:
               - path:
                   type: PathPrefix
                   value: /relay
+              # The cluster's git mirror (docs/mirror.md): machines clone from and push to it, authenticated with the run's token.
+              - path:
+                  type: PathPrefix
+                  value: /git/
             backendRefs:
               - identifier: main
                 port: 8080
