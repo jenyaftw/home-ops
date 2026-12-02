@@ -1,16 +1,16 @@
-# Shared 3-instance Postgres cluster. Each app gets its own Database +
+# Shared single-instance Postgres cluster (only one node, so replicas
+# add no node-failure protection). Each app gets its own Database +
 # DatabaseRole declared alongside its own manifests (see kubernetes/apps/
 # authentik/authentik/app/ for the pattern), all pointing at this Cluster
-# by name. CNPG handles leader election/failover itself - each instance
-# has its own dedicated Proxmox-backed disk (proxmox-lvm), which follows
-# it if it reschedules to another node, no storage-layer replication.
+# by name. The instance has its own dedicated Proxmox-backed disk
+# (proxmox-lvm), no replication, no failover.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   name: postgres
   namespace: database
 spec:
-  instances: 3
+  instances: 1
   storage:
     storageClass: proxmox-lvm
     size: 5Gi

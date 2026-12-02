@@ -20,12 +20,6 @@ spec:
       namespace: flux-system
     - name: postgres
       namespace: flux-system
-    - name: jellyfin
-      namespace: flux-system
-    - name: sonarr
-      namespace: flux-system
-    - name: radarr
-      namespace: flux-system
   decryption:
     provider: sops
     secretRef:
