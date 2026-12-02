@@ -11,3 +11,4 @@ resources:
   - ./aiostreams/ks.yaml
   - ./aiometadata/ks.yaml
   - ./technitium/ks.yaml
+  - ./amp/ks.yaml

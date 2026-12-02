@@ -1,0 +1,19 @@
+# AMP runs in a Proxmox LXC, not in this cluster. Authentik's embedded outpost
+# proxies straight to it (internal_host in the authentik blueprint), so there
+# is no Service here. Internal Gateway only: LAN access, no public DNS record.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: amp-authentik
+  namespace: default
+spec:
+  parentRefs:
+    - name: internal
+      namespace: kube-system
+  hostnames:
+    - amp.jenya.lol
+  rules:
+    - backendRefs:
+        - name: authentik-server
+          namespace: authentik
+          port: 80
