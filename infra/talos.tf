@@ -152,7 +152,7 @@ resource "proxmox_virtual_environment_vm" "talos" {
 
   cpu {
     cores = each.value.cores
-    type  = "x86-64-v2-AES"
+    type  = "host"
   }
 
   memory {
@@ -169,9 +169,20 @@ resource "proxmox_virtual_environment_vm" "talos" {
     type = "l26"
   }
 
-  # PCIe passthrough (hostpci with pcie = true, below) requires the q35
-  # chipset - the default `pc` (i440fx) machine type doesn't support it.
-  machine = each.value.gpu_passthrough ? "q35" : null
+  # Always q35: PCIe passthrough needs it, and switching chipset renames the
+  # guest NIC (ens18 is hardcoded in the Talos config below).
+  machine = "q35"
+
+  # The CSI-attached disks use iothread, which needs the -single controller.
+  scsi_hardware = "virtio-scsi-single"
+
+  # The boot disk's source image only matters at creation - Talos is upgraded
+  # in place with `talosctl upgrade`. Without ignoring it, an image URL change
+  # replaces the VM. Also keeps tofu off the disks the CSI plugin attaches.
+  lifecycle {
+    prevent_destroy = true
+    ignore_changes  = [disk]
+  }
 }
 
 resource "proxmox_download_file" "talos_image" {
