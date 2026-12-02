@@ -32,6 +32,16 @@ data:
         id: default-invalidation-flow
         identifiers:
           slug: default-provider-invalidation-flow
+      # Authentik denies apps that have no binding (core_default_app_access is
+      # off), so every application here needs one.
+      - model: authentik_core.group
+        id: homelab-admins-group
+        identifiers:
+          name: homelab-admins
+        attrs:
+          users:
+            - !Find [authentik_core.user, [username, akadmin]]
+            - !Find [authentik_core.user, [username, jenyaftw]]
       - model: authentik_providers_proxy.proxyprovider
         id: flux-proxy-provider
         identifiers:
@@ -51,6 +61,12 @@ data:
         attrs:
           name: Flux
           provider: !KeyOf flux-proxy-provider
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf flux-application
+          order: 0
+        attrs:
+          group: !KeyOf homelab-admins-group
       - model: authentik_providers_proxy.proxyprovider
         id: grafana-proxy-provider
         identifiers:
@@ -70,6 +86,12 @@ data:
         attrs:
           name: Grafana
           provider: !KeyOf grafana-proxy-provider
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf grafana-application
+          order: 0
+        attrs:
+          group: !KeyOf homelab-admins-group
       - model: authentik_providers_oauth2.oauth2provider
         id: jellyfin-oidc-provider
         identifiers:
