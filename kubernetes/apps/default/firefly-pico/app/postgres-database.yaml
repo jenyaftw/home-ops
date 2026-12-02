@@ -1,0 +1,10 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: postgres-firefly-pico
+  namespace: database
+spec:
+  name: firefly_pico
+  owner: firefly_pico
+  cluster:
+    name: postgres

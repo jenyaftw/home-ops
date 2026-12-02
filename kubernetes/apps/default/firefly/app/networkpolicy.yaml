@@ -1,0 +1,25 @@
+# Firefly logs in whoever the X-authentik-email header names, so nothing but
+# Authentik's outpost (and Pico, which uses API tokens) may reach it.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: firefly
+  namespace: default
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: firefly
+      app.kubernetes.io/controller: main
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: authentik
+            app.kubernetes.io/name: authentik
+            app.kubernetes.io/component: server
+        - matchLabels:
+            app.kubernetes.io/name: firefly-pico
+            app.kubernetes.io/controller: main
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP

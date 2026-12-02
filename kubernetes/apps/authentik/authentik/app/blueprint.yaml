@@ -206,6 +206,58 @@ data:
           order: 0
         attrs:
           group: !KeyOf homelab-admins-group
+      - model: authentik_providers_proxy.proxyprovider
+        id: firefly-proxy-provider
+        identifiers:
+          name: firefly-proxy
+        attrs:
+          authentication_flow: !KeyOf default-authentication-flow
+          authorization_flow: !KeyOf default-authorization-flow
+          invalidation_flow: !KeyOf default-invalidation-flow
+          mode: proxy
+          external_host: https://firefly.jenya.lol
+          internal_host: http://firefly.default.svc.cluster.local:8080
+          internal_host_ssl_validation: false
+      - model: authentik_core.application
+        id: firefly-application
+        identifiers:
+          slug: firefly
+        attrs:
+          name: Firefly III
+          provider: !KeyOf firefly-proxy-provider
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf firefly-application
+          order: 0
+        attrs:
+          group: !KeyOf homelab-admins-group
+      - model: authentik_providers_proxy.proxyprovider
+        id: firefly-pico-proxy-provider
+        identifiers:
+          name: firefly-pico-proxy
+        attrs:
+          authentication_flow: !KeyOf default-authentication-flow
+          authorization_flow: !KeyOf default-authorization-flow
+          invalidation_flow: !KeyOf default-invalidation-flow
+          mode: proxy
+          external_host: https://pico.jenya.lol
+          internal_host: http://firefly-pico.default.svc.cluster.local:8080
+          internal_host_ssl_validation: false
+          # Pico sends its Firefly token as a Bearer header; leave it alone.
+          intercept_header_auth: false
+      - model: authentik_core.application
+        id: firefly-pico-application
+        identifiers:
+          slug: firefly-pico
+        attrs:
+          name: Firefly Pico
+          provider: !KeyOf firefly-pico-proxy-provider
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf firefly-pico-application
+          order: 0
+        attrs:
+          group: !KeyOf homelab-admins-group
       - model: authentik_outposts.outpost
         identifiers:
           managed: goauthentik.io/outposts/embedded
@@ -215,6 +267,8 @@ data:
             - !KeyOf grafana-proxy-provider
             - !KeyOf seerr-proxy-provider
             - !KeyOf amp-proxy-provider
+            - !KeyOf firefly-proxy-provider
+            - !KeyOf firefly-pico-proxy-provider
       # Dropping an entry does not delete the object from Authentik, so these
       # are removed explicitly. Safe to delete once applied.
       - model: authentik_core.application

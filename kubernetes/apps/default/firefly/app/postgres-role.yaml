@@ -1,0 +1,14 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: firefly
+  namespace: database
+spec:
+  cluster:
+    name: postgres
+  name: firefly
+  login: true
+  createdb: false
+  databaseRoleReclaimPolicy: retain
+  passwordSecret:
+    name: firefly-postgres-credentials

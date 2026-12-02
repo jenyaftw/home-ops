@@ -1,0 +1,203 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: firefly
+  namespace: default
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: default
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      securityContext:
+        # www-data in the fireflyiii/core image
+        fsGroup: 33
+    controllers:
+      main:
+        strategy: Recreate
+        containers:
+          main:
+            image: &image
+              repository: fireflyiii/core
+              tag: version-6.7.15@sha256:f394519b738e72e55ad4f99916f30d04c2668709501a7f4267b50288ffe8db37
+            env: &env
+              APP_ENV: production
+              APP_URL: https://firefly.jenya.lol
+              SITE_OWNER: me@jenya.lol
+              TZ: Europe/Kyiv
+              TRUSTED_PROXIES: "**"
+              COOKIE_SECURE: "true"
+              DB_CONNECTION: pgsql
+              DB_HOST: &pghost postgres-rw.database.svc.cluster.local
+              DB_PORT: "5432"
+              DB_DATABASE: firefly
+              DB_USERNAME: firefly
+              # Authentik's outpost sets this header; see networkpolicy.yaml.
+              AUTHENTICATION_GUARD: remote_user_guard
+              AUTHENTICATION_GUARD_HEADER: HTTP_X_AUTHENTIK_EMAIL
+              CUSTOM_LOGOUT_URL: https://firefly.jenya.lol/outpost.goauthentik.io/sign_out
+            envFrom: &envFrom
+              - secretRef:
+                  name: firefly-secrets
+            probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: &health
+                    path: /health
+                    port: 8080
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 60
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  periodSeconds: 30
+                  timeoutSeconds: 10
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+            securityContext: &sc
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: [ALL]
+            resources:
+              requests:
+                cpu: 50m
+                memory: 192Mi
+              limits:
+                memory: 768Mi
+
+      # Recurring transactions, bills and auto-budgets need a daily run.
+      cron:
+        type: cronjob
+        cronjob:
+          schedule: "0 3 * * *"
+          timeZone: Europe/Kyiv
+          concurrencyPolicy: Forbid
+          backoffLimit: 1
+          successfulJobsHistory: 1
+          failedJobsHistory: 2
+        containers:
+          cron:
+            image: *image
+            command: [php, /var/www/html/artisan, firefly-iii:cron]
+            env: *env
+            envFrom: *envFrom
+            securityContext: *sc
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 512Mi
+
+      # Nightly dumps of both databases plus attachments to the NAS, kept 14 days.
+      backup:
+        type: cronjob
+        cronjob:
+          schedule: "45 3 * * *"
+          timeZone: Europe/Kyiv
+          concurrencyPolicy: Forbid
+          backoffLimit: 1
+          successfulJobsHistory: 1
+          failedJobsHistory: 2
+        containers:
+          backup:
+            image:
+              repository: ghcr.io/cloudnative-pg/postgresql
+              tag: 18.4-system-trixie
+            command: [/bin/sh, -ec]
+            args:
+              - |
+                umask 077
+                out=/backup/appdata/firefly-backups
+                mkdir -p "$out"
+                ts=$(date +%Y%m%d-%H%M%S)
+                dump() {
+                  PGUSER="$1" PGDATABASE="$1" PGPASSWORD="$2" pg_dump -Fc -f "$out/$1-$ts.dump.tmp"
+                  pg_restore --list "$out/$1-$ts.dump.tmp" >/dev/null
+                  mv "$out/$1-$ts.dump.tmp" "$out/$1-$ts.dump"
+                }
+                dump firefly "$FIREFLY_PW"
+                dump firefly_pico "$PICO_PW"
+                tar -czf "$out/firefly-$ts.upload.tgz.tmp" -C /upload .
+                mv "$out/firefly-$ts.upload.tgz.tmp" "$out/firefly-$ts.upload.tgz"
+                find "$out" -maxdepth 1 -type f -name 'firefly*' -mtime +14 -delete
+                ls -l "$out"
+            env:
+              PGHOST: *pghost
+              FIREFLY_PW:
+                valueFrom:
+                  secretKeyRef:
+                    name: firefly-secrets
+                    key: DB_PASSWORD
+              PICO_PW:
+                valueFrom:
+                  secretKeyRef:
+                    name: firefly-pico-secrets
+                    key: DB_PASSWORD
+            securityContext:
+              runAsUser: 0
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: [ALL]
+                # read attachments owned by www-data
+                add: [DAC_OVERRIDE]
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+
+    service:
+      main:
+        controller: main
+        ports:
+          http:
+            port: 8080
+
+    persistence:
+      upload:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        size: 2Gi
+        retain: true
+        advancedMounts:
+          main:
+            main:
+              - path: /var/www/html/storage/upload
+          cron:
+            cron:
+              - path: /var/www/html/storage/upload
+          backup:
+            backup:
+              - path: /upload
+                readOnly: true
+      nas:
+        type: nfs
+        server: 10.0.10.20
+        path: /media
+        advancedMounts:
+          backup:
+            backup:
+              - path: /backup

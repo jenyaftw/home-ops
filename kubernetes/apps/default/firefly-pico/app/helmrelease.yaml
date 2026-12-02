@@ -1,0 +1,87 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: firefly-pico
+  namespace: default
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: default
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+    controllers:
+      main:
+        strategy: Recreate
+        containers:
+          main:
+            image:
+              repository: cioraneanu/firefly-pico
+              tag: 1.13.1@sha256:e004cb342db92eee072b6ab32882271b2488e93ddf57173bbbd74116b9d0a456
+            env:
+              APP_ENV: production
+              APP_DEBUG: "false"
+              APP_URL: https://pico.jenya.lol
+              LOG_LEVEL: warning
+              TZ: Europe/Kyiv
+              NGINX_PORT: "8080"
+              FIREFLY_URL: http://firefly.default.svc.cluster.local:8080
+              DB_CONNECTION: pgsql
+              DB_HOST: postgres-rw.database.svc.cluster.local
+              DB_PORT: "5432"
+              DB_DATABASE: firefly_pico
+              DB_USERNAME: firefly_pico
+            envFrom:
+              - secretRef:
+                  name: firefly-pico-secrets
+            probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket: &tcp
+                    port: 8080
+                  periodSeconds: 10
+                  failureThreshold: 60
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket: *tcp
+                  periodSeconds: 30
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /
+                    port: 8080
+                  periodSeconds: 15
+                  timeoutSeconds: 10
+                  failureThreshold: 4
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: [ALL]
+            resources:
+              requests:
+                cpu: 50m
+                memory: 256Mi
+              limits:
+                memory: 768Mi
+
+    service:
+      main:
+        controller: main
+        ports:
+          http:
+            port: 8080
