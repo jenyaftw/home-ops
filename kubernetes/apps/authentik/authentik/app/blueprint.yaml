@@ -168,6 +168,44 @@ data:
           order: 0
         attrs:
           group: !KeyOf amp-users-group
+      # Anchor (notes). Public client: its phone app cannot hold a secret.
+      - model: authentik_providers_oauth2.oauth2provider
+        id: anchor-oidc-provider
+        identifiers:
+          name: anchor-oidc
+        attrs:
+          client_type: public
+          client_id: anchor
+          # A provider made from a blueprint starts with no grant types allowed.
+          grant_types: [authorization_code, refresh_token]
+          authorization_flow: !KeyOf default-authorization-flow
+          invalidation_flow: !KeyOf default-invalidation-flow
+          signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+          redirect_uris:
+            - matching_mode: strict
+              url: https://notes.jenya.lol/api/auth/oidc/callback
+              redirect_uri_type: authorization
+            - matching_mode: strict
+              url: anchor://oidc/callback
+              redirect_uri_type: authorization
+      - model: authentik_core.application
+        id: anchor-application
+        identifiers:
+          slug: anchor
+        attrs:
+          name: Anchor Notes
+          provider: !KeyOf anchor-oidc-provider
+          meta_launch_url: https://notes.jenya.lol
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf anchor-application
+          order: 0
+        attrs:
+          group: !KeyOf homelab-admins-group
       - model: authentik_outposts.outpost
         identifiers:
           managed: goauthentik.io/outposts/embedded

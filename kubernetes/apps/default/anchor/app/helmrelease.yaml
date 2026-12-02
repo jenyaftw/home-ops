@@ -1,0 +1,171 @@
+# Anchor handles OIDC itself rather than sitting behind Authentik's proxy, so
+# the phone app can sign in. Anchor's mobile login accepts an access token
+# issued by any client of the same Authentik, so keep every Authentik
+# application bound to a group.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: anchor
+  namespace: default
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: default
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+    controllers:
+      main:
+        strategy: Recreate
+        containers:
+          main:
+            image: &image
+              repository: ghcr.io/zhfahim/anchor
+              tag: 0.18.1@sha256:83121433fcbc60f1491f1d5c761d2bac59519884ad31d0c464b7fce931d75d8e
+            env:
+              APP_URL: https://notes.jenya.lol
+              CORS_ORIGINS: https://notes.jenya.lol
+              USER_SIGNUP: disabled
+              OIDC_ENABLED: "true"
+              OIDC_PROVIDER_NAME: Authentik
+              OIDC_ISSUER_URL: https://authentik.jenya.lol/application/o/anchor/
+              # Public client with PKCE (required by the phone app), so no secret.
+              OIDC_CLIENT_ID: anchor
+              DISABLE_INTERNAL_AUTH: "true"
+              PG_HOST: &pghost postgres-rw.database.svc.cluster.local
+              PG_USER: anchor
+              PG_DATABASE: anchor
+              PG_PASSWORD: &pgpass
+                valueFrom:
+                  secretKeyRef:
+                    name: anchor-postgres-credentials
+                    key: password
+            probes:
+              startup: &probe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: 3000
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 30
+              liveness:
+                <<: *probe
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: 3000
+                  periodSeconds: 30
+                  timeoutSeconds: 10
+                  failureThreshold: 5
+              readiness:
+                <<: *probe
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: 3000
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+            securityContext: &sc
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: [ALL]
+            resources:
+              requests:
+                cpu: 50m
+                memory: 256Mi
+              limits:
+                memory: 768Mi
+
+      # Nightly database dump plus attachments to the NAS, kept for 14 days.
+      # Same image because it ships pg_dump.
+      backup:
+        type: cronjob
+        cronjob:
+          schedule: "30 3 * * *"
+          timeZone: Europe/Kyiv
+          concurrencyPolicy: Forbid
+          backoffLimit: 1
+          successfulJobsHistory: 1
+          failedJobsHistory: 2
+        containers:
+          backup:
+            image: *image
+            command: [/bin/sh, -ec]
+            args:
+              - |
+                umask 077
+                out=/backup/appdata/anchor-backups
+                mkdir -p "$out"
+                ts=$(date +%Y%m%d-%H%M%S)
+                pg_dump -Fc -f "$out/anchor-$ts.dump.tmp"
+                pg_restore --list "$out/anchor-$ts.dump.tmp" >/dev/null
+                mv "$out/anchor-$ts.dump.tmp" "$out/anchor-$ts.dump"
+                tar -czf "$out/anchor-$ts.files.tgz.tmp" -C /data .
+                mv "$out/anchor-$ts.files.tgz.tmp" "$out/anchor-$ts.files.tgz"
+                find "$out" -maxdepth 1 -type f -name 'anchor-*' -mtime +14 -delete
+                ls -l "$out"
+            env:
+              PGHOST: *pghost
+              PGUSER: anchor
+              PGDATABASE: anchor
+              PGPASSWORD: *pgpass
+            securityContext: *sc
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+
+    service:
+      main:
+        controller: main
+        ports:
+          http:
+            port: 3000
+
+    route:
+      main:
+        kind: HTTPRoute
+        labels:
+          external-dns.io/enabled: "true"
+        hostnames:
+          - notes.jenya.lol
+        parentRefs:
+          - name: internal
+            namespace: kube-system
+          - name: external
+            namespace: kube-system
+        rules:
+          - backendRefs:
+              - identifier: main
+                port: 3000
+
+    persistence:
+      data:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        size: 5Gi
+        retain: true
+        globalMounts:
+          - path: /data
+      nas:
+        type: nfs
+        server: 10.0.10.20
+        path: /media
+        advancedMounts:
+          backup:
+            backup:
+              - path: /backup
