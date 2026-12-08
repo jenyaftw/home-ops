@@ -22,7 +22,7 @@ spec:
           main:
             image:
               repository: ghcr.io/viren070/aiostreams
-              tag: v2.35.9
+              tag: v2.38.1
             env:
               TZ: Etc/UTC
               PORT: "3000"

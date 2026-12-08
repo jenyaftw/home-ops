@@ -22,7 +22,7 @@ spec:
           main:
             image:
               repository: ghcr.io/cedya77/aiometadata
-              tag: 3.4.1
+              tag: 4.2.3
             env:
               TZ: Etc/UTC
               PORT: "3232"
