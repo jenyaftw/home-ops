@@ -30,8 +30,11 @@ spec:
               LOG_FORMAT: json
               # Pinned here so the dashboard can't switch the public config page open.
               AIOSTREAMS_AUTH_REQUIRED: "true"
-              # Regex and stream-expression URL sync default to trusted-only;
-              # this is the one personal config.
+              # Regex and stream-expression URL sync default to trusted-only,
+              # which a brand-new config (no UUID yet) can never be. Creating
+              # a config already needs AIOSTREAMS_AUTH above, so open both up.
+              REGEX_FILTER_ACCESS: all
+              SEL_SYNC_ACCESS: all
               TRUSTED_UUIDS: cfa9cd1d-b97b-4c0f-b9e2-6fa502088824
             envFrom:
               - secretRef:
