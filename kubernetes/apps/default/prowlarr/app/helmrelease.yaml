@@ -18,15 +18,33 @@ spec:
   values:
     controllers:
       main:
+        # Single RWO config volume; a rolling update would deadlock on it.
+        strategy: Recreate
         containers:
           main:
             image:
               repository: lscr.io/linuxserver/prowlarr
-              tag: latest
+              tag: 3.1.0.5799-ls172
             env:
               TZ: Etc/UTC
               PUID: "1000"
               PGID: "1000"
+              # LAN-only route (internal gateway); still asks for a login
+              # from anything that isn't a private address.
+              PROWLARR__AUTH__METHOD: Forms
+              PROWLARR__AUTH__REQUIRED: DisabledForLocalAddresses
+            envFrom:
+              - secretRef:
+                  name: prowlarr-secret
+            probes:
+              liveness: &probe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /ping
+                    port: 9696
+              readiness: *probe
             resources:
               requests:
                 cpu: 50m
@@ -43,7 +61,6 @@ spec:
 
     route:
       main:
-        kind: HTTPRoute
         hostnames:
           - prowlarr.jenya.lol
         parentRefs:
@@ -57,7 +74,6 @@ spec:
     persistence:
       config:
         type: persistentVolumeClaim
-        storageClass: proxmox-lvm
         accessMode: ReadWriteOnce
         size: 1Gi
         globalMounts:
