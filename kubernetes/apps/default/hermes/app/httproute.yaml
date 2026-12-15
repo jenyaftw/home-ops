@@ -1,0 +1,19 @@
+# Internal Gateway only: LAN access, no public DNS record. Routed through
+# Authentik's embedded outpost - the WebUI drives an agent with shell access,
+# so it never gets served without a login in front of it.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hermes-authentik
+  namespace: default
+spec:
+  parentRefs:
+    - name: internal
+      namespace: kube-system
+  hostnames:
+    - hermes.jenya.lol
+  rules:
+    - backendRefs:
+        - name: authentik-server
+          namespace: authentik
+          port: 80

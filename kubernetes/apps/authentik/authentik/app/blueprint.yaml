@@ -258,6 +258,31 @@ data:
           order: 0
         attrs:
           group: !KeyOf homelab-admins-group
+      - model: authentik_providers_proxy.proxyprovider
+        id: hermes-proxy-provider
+        identifiers:
+          name: hermes-proxy
+        attrs:
+          authentication_flow: !KeyOf default-authentication-flow
+          authorization_flow: !KeyOf default-authorization-flow
+          invalidation_flow: !KeyOf default-invalidation-flow
+          mode: proxy
+          external_host: https://hermes.jenya.lol
+          internal_host: http://hermes.default.svc.cluster.local:8787
+          internal_host_ssl_validation: false
+      - model: authentik_core.application
+        id: hermes-application
+        identifiers:
+          slug: hermes
+        attrs:
+          name: Hermes
+          provider: !KeyOf hermes-proxy-provider
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf hermes-application
+          order: 0
+        attrs:
+          group: !KeyOf homelab-admins-group
       - model: authentik_outposts.outpost
         identifiers:
           managed: goauthentik.io/outposts/embedded
@@ -269,6 +294,7 @@ data:
             - !KeyOf amp-proxy-provider
             - !KeyOf firefly-proxy-provider
             - !KeyOf firefly-pico-proxy-provider
+            - !KeyOf hermes-proxy-provider
       # Dropping an entry does not delete the object from Authentik, so these
       # are removed explicitly. Safe to delete once applied.
       - model: authentik_core.application

@@ -1,0 +1,25 @@
+# Authentik is the only login in front of the WebUI (it has no password of
+# its own set), so nothing but the outpost may reach it. The gateway API
+# (8642) is only used by the WebUI inside the same pod and stays unreachable
+# from outside it. Kubelet probes arrive as the host identity, which Cilium
+# allows regardless of this policy.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hermes
+  namespace: default
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: hermes
+      app.kubernetes.io/controller: main
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: authentik
+            app.kubernetes.io/name: authentik
+            app.kubernetes.io/component: server
+      toPorts:
+        - ports:
+            - port: "8787"
+              protocol: TCP

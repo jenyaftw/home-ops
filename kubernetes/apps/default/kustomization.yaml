@@ -16,3 +16,4 @@ resources:
   - ./anchor/ks.yaml
   - ./firefly/ks.yaml
   - ./firefly-pico/ks.yaml
+  - ./hermes/ks.yaml
