@@ -14,12 +14,16 @@ spec:
   storage:
     storageClass: proxmox-lvm
     size: 5Gi
+  # 512Mi left no headroom: at ~430Mi working set, a burst (concurrent
+  # Authentik blueprint applies, 2026-12-15) pushed probes into timeouts and
+  # CNPG into a shutdown it couldn't finish. Also hosts Hindsight's pgvector
+  # data.
   resources:
     requests:
-      cpu: 50m
-      memory: 256Mi
-    limits:
+      cpu: 100m
       memory: 512Mi
+    limits:
+      memory: 1Gi
   bootstrap:
     initdb:
       database: app
