@@ -13,15 +13,9 @@ spec:
   wait: true
   interval: 1h
   retryInterval: 1m
-  # The WebUI installs the agent's Python deps on every fresh container
-  # start, which can take several minutes on first boot.
-  timeout: 15m
+  timeout: 10m
   dependsOn:
     - name: app-template
       namespace: flux-system
     - name: authentik
       namespace: flux-system
-  decryption:
-    provider: sops
-    secretRef:
-      name: sops-age

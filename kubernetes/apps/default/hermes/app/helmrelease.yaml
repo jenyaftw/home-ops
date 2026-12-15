@@ -10,78 +10,60 @@ spec:
     name: app-template
     namespace: default
   install:
-    timeout: 15m
     remediation:
       retries: 3
   upgrade:
-    timeout: 15m
     remediation:
       retries: 3
   values:
-    # Hermes Agent (gateway: cron, messaging, API) and Hermes WebUI in one
-    # pod. Upstream's two-container setup has them share the agent's home
-    # directory and the agent's source tree as a filesystem, not over HTTP -
-    # with a RWO volume that means the same pod.
     controllers:
       main:
         strategy: Recreate
-        initContainers:
-          # The WebUI builds its own venv from the agent's source at startup.
-          # Copying it out of the agent image on every pod start keeps that
-          # source in lockstep with the agent tag below - upstream's compose
-          # uses a named volume instead, which silently goes stale on
-          # upgrade. The agent's prebuilt venv and uv cache are skipped:
-          # the WebUI never uses them and they're most of the size.
-          agent-src:
-            image: &agentImage
-              repository: nousresearch/hermes-agent
-              tag: v1.0.4
-            command:
-              - /bin/sh
-              - -ec
-              - |
-                cd /opt/hermes
-                tar --exclude=./.venv --exclude=./uv-cache -cf - . \
-                  | tar -xf - -C /agent-src
         containers:
           main:
-            image: *agentImage
+            image:
+              repository: nousresearch/hermes-agent
+              tag: v1.0.4
             # ENTRYPOINT is s6-overlay's /init and must stay PID 1 - setting
             # `command` replaces it and the gateway crashes on start. Only
-            # pass args.
+            # pass args. The gateway also serves the built-in Webapp (see
+            # managed config).
             args: ["gateway", "run"]
             env:
               TZ: Etc/UTC
-              # Bound to all interfaces only so the WebUI can reach it via
-              # the pod IP (see HERMES_API_URL); the network policy keeps
-              # it unreachable from anywhere else.
-              API_SERVER_ENABLED: "true"
-              API_SERVER_HOST: 0.0.0.0
-              API_SERVER_KEY:
-                valueFrom:
-                  secretKeyRef:
-                    name: hermes-secret
-                    key: API_SERVER_KEY
+              # Webapp sign-in via Authentik OIDC. Public client (PKCE, no
+              # secret). Who may sign in is decided by the Authentik
+              # application's policy binding - and every account admitted
+              # acts as the single Hermes owner. Env rather than the managed
+              # config: the sign-in plugin's manifest keys its activation on
+              # these variables.
+              HERMES_DASHBOARD_OIDC_ISSUER: https://authentik.jenya.lol/application/o/hermes/
+              HERMES_DASHBOARD_OIDC_CLIENT_ID: hermes
             probes:
               startup:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet: &agentHealth
-                    path: /health
-                    port: 8642
+                  httpGet: &health
+                    path: /api/health
+                    port: 9120
                   periodSeconds: 10
                   failureThreshold: 30
               liveness:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet: *agentHealth
+                  httpGet: *health
                   periodSeconds: 30
                   timeoutSeconds: 10
                   failureThreshold: 5
               readiness:
-                enabled: false
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  periodSeconds: 10
+                  timeoutSeconds: 5
             resources:
               requests:
                 cpu: 100m
@@ -89,116 +71,57 @@ spec:
               limits:
                 memory: 4Gi
 
-          webui:
-            image:
-              repository: ghcr.io/nesquena/hermes-webui
-              tag: 0.52.797
-            # A list, not a map: HERMES_API_URL expands $(POD_IP), which
-            # only works if POD_IP is declared before it.
-            env:
-              - name: TZ
-                value: Etc/UTC
-              - name: POD_IP
-                valueFrom:
-                  fieldRef:
-                    fieldPath: status.podIP
-              # The agent image's default user (UID 10000) owns the shared
-              # home, so the WebUI drops to the same UID after its root init.
-              - name: WANTED_UID
-                value: "10000"
-              - name: WANTED_GID
-                value: "10000"
-              - name: HERMES_WEBUI_STATE_DIR
-                value: /home/hermeswebui/.hermes/webui
-              # Pod IP, not 127.0.0.1: the WebUI treats a loopback gateway
-              # as its own and offers start/stop controls that would run
-              # `hermes gateway` inside this container instead of the
-              # agent's. A non-loopback URL marks it as externally managed.
-              - name: HERMES_API_URL
-                value: http://$(POD_IP):8642
-              - name: HERMES_WEBUI_GATEWAY_API_KEY
-                valueFrom:
-                  secretKeyRef:
-                    name: hermes-secret
-                    key: API_SERVER_KEY
-            probes:
-              # First start pip-installs the agent's deps before serving.
-              startup:
-                enabled: true
-                custom: true
-                spec:
-                  httpGet: &webuiHealth
-                    path: /health
-                    port: 8787
-                  periodSeconds: 10
-                  timeoutSeconds: 5
-                  failureThreshold: 90
-              liveness:
-                enabled: true
-                custom: true
-                spec:
-                  httpGet: *webuiHealth
-                  periodSeconds: 30
-                  timeoutSeconds: 10
-                  failureThreshold: 5
-              readiness:
-                enabled: true
-                custom: true
-                spec:
-                  httpGet: *webuiHealth
-                  periodSeconds: 10
-                  timeoutSeconds: 5
-                  failureThreshold: 3
-            resources:
-              requests:
-                cpu: 100m
-                memory: 512Mi
-              limits:
-                memory: 2Gi
+    configMaps:
+      managed:
+        data:
+          # Hermes' "managed scope": an admin-owned overlay merged over the
+          # agent's own (mutable) config.yaml, which it can't override. Keeps
+          # the listener settings in git while everything else
+          # (model, provider keys, skills) stays editable in the Webapp.
+          config.yaml: |
+            webapp:
+              enabled: true
+              host: 0.0.0.0
+              port: 9120
+              public_url: https://hermes.jenya.lol
 
     service:
       main:
         controller: main
         ports:
           http:
-            port: 8787
+            port: 9120
+
+    route:
+      main:
+        hostnames:
+          - hermes.jenya.lol
+        parentRefs:
+          - name: internal
+            namespace: kube-system
+        rules:
+          - backendRefs:
+              - identifier: main
+                port: 9120
 
     persistence:
-      # One volume, split by subPath: the agent's home is mounted where each
-      # image expects it, the rest is WebUI-only.
       data:
         type: persistentVolumeClaim
         accessMode: ReadWriteOnce
         size: 20Gi
-        advancedMounts:
-          main:
-            main:
-              - path: /opt/data
-                subPath: home
-            webui:
-              - path: /home/hermeswebui/.hermes
-                subPath: home
-              - path: /workspace
-                subPath: workspace
-              # Keeps the per-start dependency install from re-downloading
-              # everything.
-              - path: /uv_cache
-                subPath: uv-cache
-      agent-src:
-        type: emptyDir
-        advancedMounts:
-          main:
-            agent-src:
-              - path: /agent-src
-            webui:
-              - path: /opt/hermes
-                readOnly: true
+        globalMounts:
+          - path: /opt/data
+            subPath: home
+      managed:
+        type: configMap
+        identifier: managed
+        globalMounts:
+          - path: /etc/hermes
+            readOnly: true
       # The agent image bundles Chromium for its browser tool.
       shm:
         type: emptyDir
         medium: Memory
         sizeLimit: 1Gi
-        advancedMounts:
-          main:
-            main:
-              - path: /dev/shm
+        globalMounts:
+          - path: /dev/shm

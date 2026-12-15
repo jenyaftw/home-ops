@@ -258,25 +258,38 @@ data:
           order: 0
         attrs:
           group: !KeyOf homelab-admins-group
-      - model: authentik_providers_proxy.proxyprovider
-        id: hermes-proxy-provider
+      # Hermes: the agent's built-in Webapp signs in via OIDC itself.
+      # Public client - Hermes uses PKCE, so there is no secret to manage.
+      - model: authentik_providers_oauth2.oauth2provider
+        id: hermes-oidc-provider
         identifiers:
-          name: hermes-proxy
+          name: hermes-oidc
         attrs:
-          authentication_flow: !KeyOf default-authentication-flow
+          client_type: public
+          client_id: hermes
+          # A provider made from a blueprint starts with no grant types allowed.
+          grant_types: [authorization_code, refresh_token]
           authorization_flow: !KeyOf default-authorization-flow
           invalidation_flow: !KeyOf default-invalidation-flow
-          mode: proxy
-          external_host: https://hermes.jenya.lol
-          internal_host: http://hermes.default.svc.cluster.local:8787
-          internal_host_ssl_validation: false
+          signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+          redirect_uris:
+            - matching_mode: strict
+              url: https://hermes.jenya.lol/auth/callback
+              redirect_uri_type: authorization
       - model: authentik_core.application
         id: hermes-application
         identifiers:
           slug: hermes
         attrs:
           name: Hermes
-          provider: !KeyOf hermes-proxy-provider
+          provider: !KeyOf hermes-oidc-provider
+          meta_launch_url: https://hermes.jenya.lol
+      # Every account Hermes admits acts as its single owner (shell, memory,
+      # chats), so admins only.
       - model: authentik_policies.policybinding
         identifiers:
           target: !KeyOf hermes-application
@@ -294,7 +307,6 @@ data:
             - !KeyOf amp-proxy-provider
             - !KeyOf firefly-proxy-provider
             - !KeyOf firefly-pico-proxy-provider
-            - !KeyOf hermes-proxy-provider
       # Dropping an entry does not delete the object from Authentik, so these
       # are removed explicitly. Safe to delete once applied.
       - model: authentik_core.application
@@ -309,6 +321,10 @@ data:
         state: absent
         identifiers:
           name: cockpit-proxy
+      - model: authentik_providers_proxy.proxyprovider
+        state: absent
+        identifiers:
+          name: hermes-proxy
       - model: authentik_providers_oauth2.oauth2provider
         state: absent
         identifiers:
