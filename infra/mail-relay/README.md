@@ -45,7 +45,7 @@ must be DNS-only (grey cloud) - Cloudflare's proxy doesn't carry SMTP/IMAP.
 | `mail` A | `51.68.142.142` (the VPS) |
 | `v1-ed25519-20261217._domainkey` TXT | Stalwart DKIM (ed25519) |
 | `v1-rsa-20261217._domainkey` TXT | Stalwart DKIM (rsa2048) |
-| `_dmarc` TXT | `v=DMARC1; p=none; rua=mailto:postmaster@jenya.lol` |
+| `_dmarc` TXT | `v=DMARC1; p=quarantine; rua=mailto:postmaster@jenya.lol` |
 | `_imaps._tcp` SRV | `0 1 993 mail.jenya.lol` |
 | `_submissions._tcp` SRV | `0 1 465 mail.jenya.lol` |
 | `@` MX | `10 mail.jenya.lol` |
@@ -62,5 +62,8 @@ forward).
 
 Cut over from Cloudflare Email Routing on 2026-12-17. Outbound goes
 through smtp2go (SMTP user `stalwart-jenya-lol`, password in the Stalwart
-secret as `SMTP2GO_PASSWORD`), so SPF only lists smtp2go. Next: tighten
-DMARC to `quarantine` once reports show clean passes.
+secret as `SMTP2GO_PASSWORD`), so SPF only lists smtp2go. DMARC is at
+`quarantine` after a Port25 verifier test passed SPF + both aligned DKIM keys.
+
+LLMNR is disabled on the VPS (`/etc/systemd/resolved.conf.d/no-llmnr.conf`);
+it was listening publicly on 5355.
