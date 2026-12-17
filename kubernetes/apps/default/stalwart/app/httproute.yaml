@@ -1,0 +1,19 @@
+# Admin WebUI only, LAN-only Gateway, through Authentik's embedded outpost
+# (Stalwart's own admin login still applies behind it). Mail clients don't
+# use this hostname - they connect to mail.jenya.lol on 465/993.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: stalwart-authentik
+  namespace: default
+spec:
+  parentRefs:
+    - name: internal
+      namespace: kube-system
+  hostnames:
+    - stalwart.jenya.lol
+  rules:
+    - backendRefs:
+        - name: authentik-server
+          namespace: authentik
+          port: 80

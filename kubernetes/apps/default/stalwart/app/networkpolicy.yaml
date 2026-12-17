@@ -1,0 +1,24 @@
+# The admin/JMAP HTTP listener (8080) is only reachable through Authentik's
+# outpost. Internet mail (25/465/993) doesn't arrive over the pod network at
+# all - it comes in over the WireGuard tunnel from the relay VPS - so nothing
+# else in the cluster needs to reach this pod.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: stalwart
+  namespace: default
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: stalwart
+      app.kubernetes.io/controller: main
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: authentik
+            app.kubernetes.io/name: authentik
+            app.kubernetes.io/component: server
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
