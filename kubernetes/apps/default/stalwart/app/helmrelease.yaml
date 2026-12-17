@@ -87,6 +87,26 @@ spec:
               runAsNonRoot: false
               capabilities:
                 add: ["NET_ADMIN"]
+            # The image's own init insists on being PID 1, which it can't be
+            # with shareProcessNamespace (needed by cert-reload) - so bring
+            # the tunnel up directly. wg0 outlives a container restart (it
+            # belongs to the pod's netns), hence the delete first.
+            command:
+              - /bin/sh
+              - -c
+              - |
+                ip link del wg0 2>/dev/null
+                wg-quick up /etc/wireguard/wg0.conf || exit 1
+                trap 'wg-quick down /etc/wireguard/wg0.conf; exit 0' TERM INT
+                while true; do sleep 3600 & wait $!; done
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: ["ip", "link", "show", "wg0"]
+                  periodSeconds: 60
             resources:
               requests:
                 cpu: 1m
