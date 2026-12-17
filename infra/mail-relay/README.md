@@ -33,3 +33,29 @@ sudo systemctl restart haproxy
 
 Stalwart must list `10.99.0.1/32` in `SystemSettings.proxyTrustedNetworks`,
 or it rejects the PROXY headers (and anything from the VPS without one).
+
+## DNS (Cloudflare, managed by hand)
+
+external-dns only publishes proxied Gateway routes, so the mail records are
+created directly in Cloudflare, each with a comment pointing back here. All
+must be DNS-only (grey cloud) - Cloudflare's proxy doesn't carry SMTP/IMAP.
+
+| Record | Value |
+| --- | --- |
+| `mail` A | `51.68.142.142` (the VPS) |
+| `v1-ed25519-20261217._domainkey` TXT | Stalwart DKIM (ed25519) |
+| `v1-rsa-20261217._domainkey` TXT | Stalwart DKIM (rsa2048) |
+| `_dmarc` TXT | `v=DMARC1; p=none; rua=mailto:postmaster@jenya.lol` |
+| `_imaps._tcp` SRV | `0 1 993 mail.jenya.lol` |
+| `_submissions._tcp` SRV | `0 1 465 mail.jenya.lol` |
+
+Stalwart's DKIM management is set to Manual so these keys don't rotate.
+Current values: Stalwart WebUI, or the `dnsZoneFile` property of the domain.
+
+Not published: TLSA (cert-manager issues a new key on every renewal), and
+MTA-STS / autoconfig (need HTTPS on mail.jenya.lol, which the VPS doesn't
+forward).
+
+Pending the cutover from Cloudflare Email Routing: `MX 10 mail.jenya.lol`,
+SPF including smtp2go, smtp2go's own DKIM/return-path records, then DMARC
+tightened to `quarantine` once outbound is verified.
