@@ -48,6 +48,10 @@ must be DNS-only (grey cloud) - Cloudflare's proxy doesn't carry SMTP/IMAP.
 | `_dmarc` TXT | `v=DMARC1; p=none; rua=mailto:postmaster@jenya.lol` |
 | `_imaps._tcp` SRV | `0 1 993 mail.jenya.lol` |
 | `_submissions._tcp` SRV | `0 1 465 mail.jenya.lol` |
+| `@` MX | `10 mail.jenya.lol` |
+| `@` TXT (SPF) | `v=spf1 include:spf.smtp2go.com -all` |
+| `s864439._domainkey` CNAME | `dkim.smtp2go.net` (smtp2go DKIM) |
+| `em864439` CNAME | `return.smtp2go.net` (smtp2go return-path / bounces) |
 
 Stalwart's DKIM management is set to Manual so these keys don't rotate.
 Current values: Stalwart WebUI, or the `dnsZoneFile` property of the domain.
@@ -56,6 +60,7 @@ Not published: TLSA (cert-manager issues a new key on every renewal), and
 MTA-STS / autoconfig (need HTTPS on mail.jenya.lol, which the VPS doesn't
 forward).
 
-Pending the cutover from Cloudflare Email Routing: `MX 10 mail.jenya.lol`,
-SPF including smtp2go, smtp2go's own DKIM/return-path records, then DMARC
-tightened to `quarantine` once outbound is verified.
+Cut over from Cloudflare Email Routing on 2026-12-17. Outbound goes
+through smtp2go (SMTP user `stalwart-jenya-lol`, password in the Stalwart
+secret as `SMTP2GO_PASSWORD`), so SPF only lists smtp2go. Next: tighten
+DMARC to `quarantine` once reports show clean passes.
