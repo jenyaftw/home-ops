@@ -1,0 +1,25 @@
+# The tunnel to the mail relay VPS (51.68.142.142). The whole wg-quick
+# config is one secret because it embeds this end's private key; the VPS
+# side lives in infra/mail-relay/.
+apiVersion: v1
+kind: Secret
+metadata:
+    name: stalwart-wireguard
+    namespace: default
+stringData:
+    wg0.conf: ENC[AES256_GCM,data:7r0LLEZAQsH/34ug6gZGJ/DK8a297E68rArWy78YlwgvBYifLTXgT3PnPaHElGvFy1wv12VKf7hhOUIw9e/Fo5wbZhavLv7ev+qOV/cIpzL1HxOxjRg8jAaBMXUpsG/opg3dZOAPkWxM5YMUmgLlR9s/U4jblBnLnBDKYtmsIsCZjUVTmVDhXT/hguHyzSm4aJchafKVClJSq6d2IwmtUPnNF4PIvol5IqbyQ6WCrtYKeaqU8iP4vjiUUg6/tA+Cf/avqgAOAZx3gPCN34a8elGRV4ml9G8JpySOMTcJZvBtqpwRyGdxVLYLrkThtHM9A8i+IejpCAMqrUpEkwQo9MyT1mL83BNcoW+47Zk2Y5zk6Z5APPed4jprWAVffYnJBJVwZ9Ioa6+5MiI3H1ii4eckVQbbeCqe36AiD1yWQa6OOh8=,iv:WhxL7+osdmMM+3dQinoc4mekZ+dryzuYMRQvWJaYqPs=,tag:Z+OqXmS9U18sFf1eoUp3Iw==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBKOCtqdURPWDNqYkp5UUYv
+            aVo0Wk9wZzBad05FNFY3VkpQbHhLSFdEakJjClJtVGhCYVhNMTlGKzd2WFBlcjlJ
+            M2NIWFpQTGJXNXVaWUc5MENDSzhTMGcKLS0tIFNOcS9GQkpQRkt0bnlRNTM1VHJx
+            TkcvQzAveWR6U2xEdmI0TE1yWDc0NE0KYadr6v2cLDasd8W1NmQu0ZYd7ZYDEzW+
+            tJNLb0UvJg0L++aF6c6ttJ6CDufv4BmzlxFnDWbqUgcNK7PKhd0Jrg==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age135zaeaxu0elyxn9ax64dgw9hsxk2frpnqpj672w23qgcc8ewza0srpk0pc
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-17T15:02:35Z"
+    mac: ENC[AES256_GCM,data:foRtv1ZmNTAdij8QHRWNqD5a/MRKv//il4qZjczDtEoH38SLG9ai7hzqmJV1HOE1dhwghe2hXCwFzSo98SAx3/rRwK429axxPtyK4FVouYweY/I7rGQqltKCl6GRSBx4eVE1fQI+RR6/xkvs8JlbEVBWsivHtc9WQd213E9FQL4=,iv:qHN6EzNBqMI0BTaKdRU7FdER0uzAR+6HWUg03WdV3WY=,tag:CVTSiB/tUq1NtOSLWVUSew==,type:str]
+    version: 3.13.3

@@ -73,6 +73,26 @@ spec:
                 memory: 256Mi
               limits:
                 memory: 2Gi
+          # Tunnel to the mail relay VPS (infra/mail-relay/). Brings up wg0
+          # (10.99.0.2) inside this pod's network namespace, so the VPS's
+          # HAProxy reaches Stalwart's own 25/465/993 directly. Dials out
+          # from home - no inbound port needed here.
+          wireguard:
+            image:
+              repository: docker.io/procustodibus/wireguard
+              tag: v1.0.20260223
+            securityContext:
+              runAsUser: 0
+              runAsGroup: 0
+              runAsNonRoot: false
+              capabilities:
+                add: ["NET_ADMIN"]
+            resources:
+              requests:
+                cpu: 1m
+                memory: 8Mi
+              limits:
+                memory: 64Mi
           # Stalwart reads its TLS cert once and has no file watcher; reload
           # it (SIGHUP) whenever cert-manager renews the mounted secret.
           cert-reload:
@@ -136,6 +156,20 @@ spec:
       tls:
         type: secret
         name: stalwart-tls
-        globalMounts:
-          - path: /certs
-            readOnly: true
+        advancedMounts:
+          main:
+            main:
+              - path: /certs
+                readOnly: true
+            cert-reload:
+              - path: /certs
+                readOnly: true
+      wireguard:
+        type: secret
+        name: stalwart-wireguard
+        defaultMode: 256 # 0400: wg-quick wants the key file private
+        advancedMounts:
+          main:
+            wireguard:
+              - path: /etc/wireguard
+                readOnly: true
