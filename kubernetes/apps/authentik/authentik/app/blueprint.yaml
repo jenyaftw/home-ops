@@ -333,6 +333,12 @@ data:
           external_host: https://stalwart.jenya.lol
           internal_host: http://stalwart.default.svc.cluster.local:8080
           internal_host_ssl_validation: false
+          # Stalwart's login page fetches these two with credentials: 'omit',
+          # so they'd hit Authentik's login redirect and the page fails to
+          # load. Both are public (translations, logo/colours).
+          skip_path_regex: |-
+            ^/ui-l10n-[A-Za-z0-9_-]+\.json$
+            ^/branding
       - model: authentik_core.application
         id: stalwart-application
         identifiers:
