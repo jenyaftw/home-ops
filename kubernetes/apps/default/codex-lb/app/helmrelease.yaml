@@ -1,0 +1,99 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: codex-lb
+  namespace: default
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: default
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    defaultPodOptions:
+      securityContext:
+        # The image runs as its `app` user (1000); the PVC must be writable by it.
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      # Upstream's chart default: the app drains in-flight streams for up to
+      # 30s on SIGTERM and needs ~32s on top of that.
+      terminationGracePeriodSeconds: 65
+    controllers:
+      main:
+        strategy: Recreate
+        containers:
+          main:
+            image:
+              repository: ghcr.io/soju06/codex-lb
+              tag: 1.24.0
+            env:
+              TZ: Etc/UTC
+              # SQLite + the auto-generated encryption key both live on the
+              # PVC (/var/lib/codex-lb). Single replica only.
+              CODEX_LB_ENCRYPTION_KEY_FILE: /var/lib/codex-lb/encryption.key
+              # The dashboard is only reachable through Authentik's outpost
+              # (see httproute.yaml + networkpolicy.yaml), so codex-lb's own
+              # password login would be a second, redundant sign-in. The
+              # proxy API (/v1, /backend-api) still requires codex-lb API
+              # keys regardless of this setting.
+              CODEX_LB_DASHBOARD_AUTH_MODE: disabled
+            probes:
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health/startup
+                    port: 2455
+                  periodSeconds: 5
+                  failureThreshold: 60
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health/live
+                    port: 2455
+                  periodSeconds: 30
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health/ready
+                    port: 2455
+                  periodSeconds: 10
+            resources:
+              requests:
+                cpu: 50m
+                memory: 256Mi
+              limits:
+                memory: 1Gi
+
+    service:
+      main:
+        controller: main
+        ports:
+          http:
+            port: 2455
+
+    persistence:
+      data:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        size: 5Gi
+        globalMounts:
+          - path: /var/lib/codex-lb
+      # Not on the PVC: scratch space for Python/uvicorn.
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp

@@ -296,6 +296,31 @@ data:
           order: 0
         attrs:
           group: !KeyOf homelab-admins-group
+      - model: authentik_providers_proxy.proxyprovider
+        id: codex-lb-proxy-provider
+        identifiers:
+          name: codex-lb-proxy
+        attrs:
+          authentication_flow: !KeyOf default-authentication-flow
+          authorization_flow: !KeyOf default-authorization-flow
+          invalidation_flow: !KeyOf default-invalidation-flow
+          mode: proxy
+          external_host: https://codex-lb.jenya.lol
+          internal_host: http://codex-lb.default.svc.cluster.local:2455
+          internal_host_ssl_validation: false
+      - model: authentik_core.application
+        id: codex-lb-application
+        identifiers:
+          slug: codex-lb
+        attrs:
+          name: codex-lb
+          provider: !KeyOf codex-lb-proxy-provider
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf codex-lb-application
+          order: 0
+        attrs:
+          group: !KeyOf homelab-admins-group
       - model: authentik_outposts.outpost
         identifiers:
           managed: goauthentik.io/outposts/embedded
@@ -307,6 +332,7 @@ data:
             - !KeyOf amp-proxy-provider
             - !KeyOf firefly-proxy-provider
             - !KeyOf firefly-pico-proxy-provider
+            - !KeyOf codex-lb-proxy-provider
       # Dropping an entry does not delete the object from Authentik, so these
       # are removed explicitly. Safe to delete once applied.
       - model: authentik_core.application

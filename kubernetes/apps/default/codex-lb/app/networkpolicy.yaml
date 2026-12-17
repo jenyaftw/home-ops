@@ -1,0 +1,31 @@
+# Dashboard auth is disabled in codex-lb, so nothing in-cluster may reach it
+# directly except Authentik's outpost (dashboard) and the Gateway's envoy
+# (host/ingress identities; the route only forwards /v1 and /backend-api).
+# In-cluster clients such as Hermes go through https://codex-lb.jenya.lol.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: codex-lb
+  namespace: default
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: codex-lb
+      app.kubernetes.io/controller: main
+  ingress:
+    - fromEntities:
+        - host
+        - ingress
+      toPorts:
+        - ports:
+            - port: "2455"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: authentik
+            app.kubernetes.io/name: authentik
+            app.kubernetes.io/component: server
+      toPorts:
+        - ports:
+            - port: "2455"
+              protocol: TCP

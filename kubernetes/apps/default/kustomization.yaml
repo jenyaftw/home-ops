@@ -17,3 +17,4 @@ resources:
   - ./firefly/ks.yaml
   - ./firefly-pico/ks.yaml
   - ./hermes/ks.yaml
+  - ./codex-lb/ks.yaml
